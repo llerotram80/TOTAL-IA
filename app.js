@@ -17,29 +17,32 @@ function syncVoiceButton(){
   $('#listen').textContent=readAloud?'🔊 Veu activada':'🔊 Llegir respostes';
   localStorage.setItem('totalIAAutoVoice',String(readAloud));
 }
+function audioMode(type){try{if(navigator.audioSession)navigator.audioSession.type=type}catch{}}
+const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)|| (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function unlockVoice(){
   if(voicePrimed||!('speechSynthesis' in window))return;
   // iOS necessita que la síntesi s'iniciï des d'un toc real.
   try{
     const u=new SpeechSynthesisUtterance('.');
     u.lang='ca-ES';u.volume=0;
+    u.onstart=()=>{voicePrimed=true};
     speechSynthesis.speak(u);
-    voicePrimed=true;
   }catch{}
 }
 function speak(text,manual=false){
   if(!('speechSynthesis' in window)){sayStatus('La lectura de veu no està disponible en aquest navegador.');return}
-  if(manual)unlockVoice();
+  if(manual)audioMode('playback');
   if(recognition&&!manual){queuedSpeech=text;return}
   const seq=++speechSequence;
   try{
-    speechSynthesis.cancel();
-    speechSynthesis.resume();
+    audioMode('playback');
+    if(speechSynthesis.speaking||speechSynthesis.pending)speechSynthesis.cancel();
+    if(speechSynthesis.paused)speechSynthesis.resume();
     const u=new SpeechSynthesisUtterance(text.replace(/[*#]+/g,''));
-    activeUtterance=u;u.lang='ca-ES';
+    activeUtterance=u;u.lang='ca-ES';u.volume=1;
     let started=false;
     u.onstart=()=>{started=true;voicePrimed=true;if(seq===speechSequence)sayStatus('Llegint la resposta…')};
-    u.onend=()=>{if(seq===speechSequence){activeUtterance=null;sayStatus('Resposta rebuda.')}};
+    u.onend=()=>{if(seq===speechSequence){activeUtterance=null;sayStatus(text.startsWith('Veu preparada')?'Ara pitja Veu i parla.':'Resposta rebuda.')}};
     u.onerror=e=>{if(seq===speechSequence){activeUtterance=null;if(e.error!=='canceled'&&e.error!=='interrupted'){voicePrimed=false;sayStatus('No he pogut reproduir la veu automàticament. Pitja Escoltar.')}}};
     speechSynthesis.speak(u);
     setTimeout(()=>{if(seq===speechSequence&&!started&&activeUtterance===u){voicePrimed=false;sayStatus('La veu no s’ha iniciat. Pitja Escoltar per activar-la.')}},3500);
@@ -47,7 +50,7 @@ function speak(text,manual=false){
 }
 function toggleRead(){
   readAloud=!readAloud;syncVoiceButton();
-  if(readAloud){unlockVoice();speak('Veu activada.',true)}
+  if(readAloud){speak('Veu activada.',true)}
   else if('speechSynthesis'in window){++speechSequence;queuedSpeech=null;speechSynthesis.cancel();activeUtterance=null;sayStatus('Veu desactivada.')}
 }
 function voice(){
@@ -56,14 +59,16 @@ function voice(){
   if(recognition){recognition.stop();return}
   if(busy){sayStatus('Espera que acabi la resposta.');return}
   if('speechSynthesis' in window&&speechSynthesis.speaking){++speechSequence;speechSynthesis.cancel();activeUtterance=null}
-  readAloud=true;syncVoiceButton();unlockVoice();
+  readAloud=true;syncVoiceButton();
+  if(appleMobile&&!voicePrimed){speak('Veu preparada. Torna a pitjar el micròfon i parla.',true);return}
+  audioMode('play-and-record');unlockVoice();
   const sr=new SR();recognition=sr;sr.lang='ca-ES';sr.interimResults=false;sr.continuous=false;
   let transcript='';
   sr.onstart=()=>{sayStatus('Escoltant…');$('#voice').setAttribute('aria-pressed','true')};
   sr.onresult=e=>{transcript=e.results[0][0].transcript};
   sr.onerror=e=>sayStatus('No s’ha pogut reconèixer la veu: '+e.error);
   sr.onend=()=>{
-    recognition=null;$('#voice').setAttribute('aria-pressed','false');
+    recognition=null;$('#voice').setAttribute('aria-pressed','false');audioMode('playback');
     if(transcript){input.value=[input.value,transcript].filter(Boolean).join(' ');form.requestSubmit()}
     else if(queuedSpeech&&readAloud){const t=queuedSpeech;queuedSpeech=null;setTimeout(()=>speak(t),250)}
   };
@@ -86,7 +91,7 @@ const question=item?.text!==undefined?t+'\n\nDocument adjunt: '+item.name+'\n---
 const user=add(t+(item?'\n📎 '+item.name:''),'user');if(item?.image){const img=document.createElement('img');img.src=item.image;img.alt='Foto adjuntada';user.append(img)}const pending=add('Pensant…','bot');input.value='';attachment=null;renderAttachment();
 try{const payload={message:question,history:history.slice(-16),userId};if(useAdvanced){payload.web=web;if(web)payload.searchQuery=t;if(item?.image)payload.image=item.image;payload.history=history.slice(-12)}
 const headers={'Content-Type':'application/json'};if(useAdvanced)headers.Authorization='Bearer '+token;
-const r=await fetch(endpoint+(useAdvanced?'v2/chat':''),{method:'POST',headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(60000)});const d=await r.json();if(!r.ok||!d.reply)throw Error(d.error||'El servidor no ha respost correctament.');pending.textContent=d.reply;history.push({role:'user',content:t},{role:'assistant',content:d.reply});if(Array.isArray(d.sources)){for(const s of d.sources){try{const url=new URL(s.url);if(url.protocol!=='https:'&&url.protocol!=='http:')continue;const a=document.createElement('a');a.href=url.href;a.textContent=s.title||url.hostname;a.target='_blank';a.rel='noopener noreferrer';pending.append(document.createElement('br'),a)}catch{}}}actions(pending,d.reply);sayStatus('Resposta rebuda.');if(readAloud){if(recognition)queuedSpeech=d.reply;else setTimeout(()=>{if(readAloud)speak(d.reply)},250)}
+const r=await fetch(endpoint+(useAdvanced?'v2/chat':''),{method:'POST',headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(60000)});const d=await r.json();if(!r.ok||!d.reply)throw Error(d.error||'El servidor no ha respost correctament.');pending.textContent=d.reply;history.push({role:'user',content:t},{role:'assistant',content:d.reply});if(Array.isArray(d.sources)){for(const s of d.sources){try{const url=new URL(s.url);if(url.protocol!=='https:'&&url.protocol!=='http:')continue;const a=document.createElement('a');a.href=url.href;a.textContent=s.title||url.hostname;a.target='_blank';a.rel='noopener noreferrer';pending.append(document.createElement('br'),a)}catch{}}}actions(pending,d.reply);sayStatus('Resposta rebuda.');if(readAloud){if(recognition)queuedSpeech=d.reply;else setTimeout(()=>{if(readAloud)speak(d.reply)},700)}
 }catch(err){pending.textContent='No he pogut completar la consulta: '+err.message;input.value=t;attachment=item;renderAttachment();sayStatus('Pots tornar a provar-ho.');}
 }finally{busy=false;send.disabled=false;chat.scrollTop=chat.scrollHeight}});
 input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(readAloud)unlockVoice();form.requestSubmit()}});
