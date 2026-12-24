@@ -20,12 +20,20 @@
     .msg{max-width:88%;padding:11px 13px;border-radius:17px;margin:8px 0;line-height:1.4}.bot{background:#0e2539;border:1px solid #1c496d}.user{background:#087fbd;margin-left:auto}
     .composer{display:flex;gap:8px;padding:12px 0 5px}.composer input{min-width:0;flex:1;background:#0b1724;color:#fff;border:1px solid #24435f;border-radius:18px;padding:14px;font-size:16px;outline:none}.composer button{border:0;border-radius:18px;background:#25c9fa;color:#00131d;font-size:19px;font-weight:900;padding:0 19px}
     .foot{text-align:center;color:#6f879a;font-size:11px;padding:5px}.status{font-size:11px;color:#74a2bf;text-align:center;margin-bottom:4px}
+  
+    .tool[aria-pressed=true]{border-color:#39d8ff;background:#123d54}.tool:focus-visible,button:focus-visible{outline:2px solid #39d8ff}
+    .msg{white-space:pre-wrap;overflow-wrap:anywhere}.msg img{display:block;max-width:100%;max-height:200px;border-radius:12px;margin:6px 0}
+    .composer textarea{min-width:0;flex:1;background:#0b1724;color:#fff;border:1px solid #24435f;border-radius:18px;padding:12px;font:inherit;resize:vertical;min-height:48px}
+    .extra{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0}.extra button,.msg button,.msg a{font:inherit;font-size:13px;border:1px solid #36627d;background:#102d43;color:#b9edff;border-radius:10px;padding:8px;text-decoration:none}
+    .attach{display:flex;gap:8px;align-items:center;color:#b9edff;font-size:13px;overflow-wrap:anywhere}.attach img{height:45px;border-radius:6px}.attach button{background:#122c41;color:white;border:1px solid #36627d;border-radius:8px;padding:5px}
+    .status{font-size:13px;line-height:1.5}.tool{font-size:13px}.msg a{display:inline-block;margin:4px 3px}.msg button{margin:4px 3px}.msg footer{margin-top:8px}
+    button:disabled{opacity:.5} 
   </style>
 </head>
 <body>
 <main class="app">
   <header><div class="logo">🧠</div><h1>TOTAL <span class="blue">IA</span></h1><div class="sub">La teva intel·ligència artificial personal</div></header>
- <div id="usuari" style="text-align:center;margin:8px 0;color:#9eb7cb;font-size:13px;">🔐 Usuari privat</div>
+ <div id="usuari" style="text-align:center;margin:8px 0;color:#9eb7cb;font-size:13px;">Total IA · assistent personal</div>
   <section class="tools">
     <button class="tool" data-name="Fotos"><span>📷</span>Fotos</button>
     <button class="tool" data-name="Veu"><span>🎤</span>Veu</button>
@@ -33,46 +41,16 @@
     <button class="tool" data-name="Internet"><span>🌐</span>Internet</button>
   </section>
   <section id="chat" class="chat">
-    <div class="msg bot">Hola! 👋 Som <b>Total IA</b>. Aquesta és la primera versió instal·lable. El xat visual ja funciona i està preparat per connectar-hi el motor d’IA.</div>
+    <div class="msg bot">Hola! 👋 Som <b>Total IA</b>. Escriu-me, dicta una pregunta o adjunta un document de text.</div>
   </section>
- <form id="form" class="composer"><input id="input" autocomplete="off" placeholder="Escriu a Total IA..."><button type="submit" aria-label="Enviar">➤</button></form>
-  <div id="status" class="status">Prototip local · sense cost</div>
-  <div class="foot">TOTAL IA 1.0</div>
+ <div id="attachment" class="attach" aria-live="polite"></div>
+  <input id="photo" type="file" accept="image/*" hidden>
+  <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="document" type="file" accept=".txt,.md,.csv,.tsv,.json,.log,text/plain,text/csv,application/json" hidden>
+  <div class="extra"><button id="takePhoto" type="button">Fer foto</button><button id="createDoc" type="button">Crear document</button><button id="listen" type="button" aria-pressed="false">🔊 Llegir respostes</button><button id="connect" type="button">Connexió avançada</button></div>
+  <form id="form" class="composer"><textarea id="input" rows="1" autocomplete="off" placeholder="Escriu a Total IA..."></textarea><button type="submit" aria-label="Enviar">➤</button></form>
+  <div id="status" class="status">Xat · veu i documents de text</div>
+  <div class="foot">TOTAL IA 1.1</div>
 </main>
-<script>
-const chat=document.querySelector('#chat'), form=document.querySelector('#form'), input=document.querySelector('#input');
-  let history=[];
-  const userId = localStorage.getItem('totalIAUserId') || crypto.randomUUID();
-localStorage.setItem('totalIAUserId', userId);
-function add(text,cls){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight}
-form.addEventListener('submit', async e=>{
-  e.preventDefault();
-  const t=input.value.trim();
-  if(!t)return;
-
-  add(t,'user');
-  history.push({role:'user',content:t});
-  input.value='';
-  add('Pensant...','bot');
-
-  try{
-    const r=await fetch('https://total-ia.joanmartorellm.workers.dev/',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-     body:JSON.stringify({message:t,history:history,userId:userId})
-    });
-
-    const data=await r.json();
-
-    const bots=chat.querySelectorAll('.bot');
-    bots[bots.length-1].textContent=data.reply || data.error || 'No he pogut obtenir resposta.';
-   history.push({role:'assistant',content:data.reply});
-  }catch(error){
-    const bots=chat.querySelectorAll('.bot');
-    bots[bots.length-1].textContent='Error de connexió amb Total IA.';
-  }
-});
-document.querySelectorAll('.tool').forEach(b=>b.onclick=()=>add("Mòdul "+b.dataset.name+": preparat per a una pròxima versió.",'bot'));
-if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
-</script>
+<script src="./app.js" defer></script>
 </body></html>
