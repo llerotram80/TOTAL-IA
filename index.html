@@ -30,6 +30,9 @@
     .attach{display:flex;gap:8px;align-items:center;color:#b9edff;font-size:13px;overflow-wrap:anywhere}.attach img{height:45px;border-radius:6px}.attach button{background:#122c41;color:white;border:1px solid #36627d;border-radius:8px;padding:5px}
     .status{font-size:13px;line-height:1.5}.tool{font-size:13px}.msg a{display:inline-block;margin:4px 3px}.msg button{margin:4px 3px}.msg footer{margin-top:8px}
     button:disabled{opacity:.5} 
+    .voice-panel{padding:14px;border:1px solid #244e68;border-radius:16px;background:#0b1928;margin:2px 0 8px;display:grid;gap:12px}
+    .voice-panel[hidden]{display:none}.voice-panel label{font-size:14px;color:#b9edff}.voice-panel select{width:100%;padding:12px;border:1px solid #36627d;background:#10293d;color:#fff;border-radius:10px;font:inherit}.voice-panel input{accent-color:#25c9fa;width:100%}.voice-panel p{margin:0;color:#9eb7cb;font-size:13px}.voice-panel .extra{padding:0}
+    .voice-panel .speed{display:flex;justify-content:space-between} 
   </style>
 </head>
 <body>
@@ -49,10 +52,11 @@
   <input id="photo" type="file" accept="image/*" hidden>
   <input id="camera" type="file" accept="image/*" capture="environment" hidden>
   <input id="document" type="file" accept=".txt,.md,.csv,.tsv,.json,.log,text/plain,text/csv,application/json" hidden>
-  <div class="extra"><button id="takePhoto" type="button">Fer foto</button><button id="createDoc" type="button">Crear document</button><button id="listen" type="button" aria-pressed="false">🔊 Llegir respostes</button><button id="connect" type="button">Connexió avançada</button></div>
+  <div class="extra"><button id="takePhoto" type="button">Fer foto</button><button id="createDoc" type="button">Crear document</button><button id="listen" type="button" aria-pressed="false">🔊 Llegir respostes</button><button id="voiceSettings" type="button" aria-expanded="false">Ajustar veu</button><button id="connect" type="button">Connexió avançada</button></div>
+  <section id="voicePanel" class="voice-panel" hidden aria-label="Configuració de veu"><div><label for="voiceChoice">Veu catalana</label><select id="voiceChoice"><option value="">Automàtica (català)</option></select></div><p id="voiceInfo"></p><div><div class="speed"><label for="voiceRate">Velocitat</label><span id="voiceRateValue">92%</span></div><input id="voiceRate" type="range" min="0.75" max="1.15" step="0.01" value="0.92"></div><div class="extra"><button id="voicePreview" type="button">Provar veu</button><button id="voiceClose" type="button">Tancar</button></div></section>
   <form id="form" class="composer"><textarea id="input" rows="1" autocomplete="off" placeholder="Escriu a Total IA..."></textarea><button type="submit" aria-label="Enviar">➤</button></form>
   <div id="status" class="status">Xat · veu i documents de text</div>
-  <div class="foot">TOTAL IA 1.2 · Veu</div>
+  <div class="foot">TOTAL IA 1.3 · Veu natural</div>
 </main>
-<script src="./app.js?v=voice3" defer></script>
+<script src="./app.js?v=voice4" defer></script>
 </body></html>

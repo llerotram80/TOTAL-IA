@@ -12,6 +12,45 @@ function button(parent,label,fn){const b=document.createElement('button');b.type
 function dl(text,type,name){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 function printPDF(text){const w=window.open('','_blank');if(!w){sayStatus('Permet les finestres emergents per imprimir el PDF.');return}w.document.title='Document Total IA';const p=w.document.createElement('pre');p.style.cssText='white-space:pre-wrap;overflow-wrap:break-word;font:16px/1.6 system-ui;margin:30px';p.textContent=text;w.document.body.append(p);w.print()}
 function actions(d,text){const foot=document.createElement('footer');d.append(foot);button(foot,'TXT',()=>dl(text,'text/plain;charset=utf-8','Total-IA.txt'));button(foot,'PDF / imprimir',()=>printPDF(text));button(foot,'Escoltar',()=>speak(text,true));}
+let voiceChoice=localStorage.getItem('totalIAVoiceURI')||'';
+let voiceRate=Number(localStorage.getItem('totalIAVoiceRate')||'0.92');
+if(!Number.isFinite(voiceRate))voiceRate=.92;
+voiceRate=Math.max(.75,Math.min(1.15,voiceRate));
+function caVoices(){
+  if(!('speechSynthesis' in window))return [];
+  const score=v=> (/premium|enhanced|millorada|natural|siri|neural/i.test(v.name)?100:0)+(v.localService?5:0)+(v.default?2:0);
+  return speechSynthesis.getVoices().filter(v=>/^ca(?:[-_]|$)/i.test(v.lang)).sort((a,b)=>score(b)-score(a)||a.name.localeCompare(b.name));
+}
+function preferredVoice(){
+  const voices=caVoices();
+  return voices.find(v=>v.voiceURI===voiceChoice)||voices[0]||null;
+}
+function voiceText(text){
+  return String(text).replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'$1').replace(/https?:\/\/[^\s)]+/g,'').replace(/^\s*#{1,6}\s*/gm,'').replace(/^\s*[-*•]\s+/gm,'').replace(/[*_\x60]+/g,'').replace(/^\s*>\s?/gm,'').replace(/\n{2,}/g,'.\n').replace(/([.!?])\.\n/g,'$1\n').trim();
+}
+function applyVoice(u){
+  const v=preferredVoice();if(v)u.voice=v;
+  u.lang=v?.lang||'ca-ES';u.rate=voiceRate;u.pitch=1;u.volume=1;
+}
+function refreshVoiceOptions(){
+  const select=$('#voiceChoice');if(!select)return;
+  select.replaceChildren(new Option('Automàtica (català)',''));
+  const all=caVoices();
+  for(const v of all)select.append(new Option(v.name+' · '+v.lang,v.voiceURI));
+  if(all.some(v=>v.voiceURI===voiceChoice))select.value=voiceChoice;else select.value='';
+  $('#voiceInfo').textContent=all.length?'Veus disponibles en aquest dispositiu.':'El dispositiu no ha exposat cap veu catalana específica. S’utilitzarà la veu del sistema.';
+  $('#voiceRate').value=String(voiceRate);$('#voiceRateValue').textContent=Math.round(voiceRate*100)+'%';
+}
+function setupVoiceSettings(){
+  const toggle=$('#voiceSettings'), panel=$('#voicePanel');
+  toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden){refreshVoiceOptions();panel.scrollIntoView({block:'nearest',behavior:'smooth'})}};
+  $('#voiceChoice').onchange=e=>{voiceChoice=e.target.value;localStorage.setItem('totalIAVoiceURI',voiceChoice)};
+  $('#voiceRate').oninput=e=>{voiceRate=Number(e.target.value);$('#voiceRateValue').textContent=Math.round(voiceRate*100)+'%';localStorage.setItem('totalIAVoiceRate',String(voiceRate))};
+  $('#voicePreview').onclick=()=>{if(recognition){sayStatus('Atura el micròfon abans de provar la veu.');return}speak('Hola! Som Total IA. Com va tot? Digues-me què necessites i mirarem de fer-ho plegats.',true)};
+  $('#voiceClose').onclick=()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false')};
+  if('speechSynthesis' in window)speechSynthesis.addEventListener('voiceschanged',()=>{if(!panel.hidden)refreshVoiceOptions()});
+}
+
 function syncVoiceButton(){
   $('#listen').setAttribute('aria-pressed',String(readAloud));
   $('#listen').textContent=readAloud?'🔊 Veu activada':'🔊 Llegir respostes';
@@ -38,8 +77,8 @@ function speak(text,manual=false){
     audioMode('playback');
     if(speechSynthesis.speaking||speechSynthesis.pending)speechSynthesis.cancel();
     if(speechSynthesis.paused)speechSynthesis.resume();
-    const u=new SpeechSynthesisUtterance(text.replace(/[*#]+/g,''));
-    activeUtterance=u;u.lang='ca-ES';u.volume=1;
+    const u=new SpeechSynthesisUtterance(voiceText(text)||text);
+    activeUtterance=u;applyVoice(u);
     let started=false;
     u.onstart=()=>{started=true;voicePrimed=true;if(seq===speechSequence)sayStatus('Llegint la resposta…')};
     u.onend=()=>{if(seq===speechSequence){activeUtterance=null;sayStatus(text.startsWith('Veu preparada')?'Ara pitja Veu i parla.':'Resposta rebuda.')}};
@@ -78,7 +117,7 @@ function renderAttachment(){const a=$('#attachment');a.replaceChildren();if(!att
 async function pickFile(file,isImage){if(!file)return;try{if(isImage){if(!file.type.startsWith('image/')||file.size>15000000)throw Error('Selecciona una imatge de fins a 15 MB.');const bitmap=await createImageBitmap(file);const ratio=Math.min(1,1400/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();attachment={name:file.name,image:canvas.toDataURL('image/jpeg',.78)}}else{if(file.size>500000||!/\.(txt|md|csv|tsv|json|log)$/i.test(file.name))throw Error('Admetem fitxers TXT, MD, CSV, TSV, JSON i LOG de fins a 500 KB.');const text=await file.text();if(text.length>30000)throw Error('El document supera 30.000 caràcters; divideix-lo abans d’enviar-lo.');attachment={name:file.name,text}}renderAttachment();input.focus();sayStatus('Fitxer adjuntat. No s’envia fins que pitgis Enviar.')}catch(e){sayStatus(e.message)}}
 async function probe(){advanced=false;try{const r=await fetch(endpoint+'v2/capabilities',{cache:'no-store',signal:AbortSignal.timeout(6000)});if(r.ok){const d=await r.json();advanced=d.protocol==='total-ia-v2';return advanced}}catch{}return false}
 $('#photo').onchange=e=>{pickFile(e.target.files[0],true);e.target.value=''};$('#camera').onchange=e=>{pickFile(e.target.files[0],true);e.target.value=''};$('#document').onchange=e=>{pickFile(e.target.files[0],false);e.target.value=''};
-$('#takePhoto').onclick=()=>$('#camera').click();$('#listen').onclick=toggleRead;syncVoiceButton();
+$('#takePhoto').onclick=()=>$('#camera').click();$('#listen').onclick=toggleRead;syncVoiceButton();setupVoiceSettings();
 $('#createDoc').onclick=()=>{input.value='Redacta un document sobre: ';input.focus()};
 $('#connect').onclick=async()=>{if(!await probe()){sayStatus('El servidor avançat encara no està activat a Cloudflare.');return}const v=prompt('Clau privada de Total IA (només per a aquesta sessió):','');if(v===null)return;token=v.trim();if(token)sessionStorage.setItem('totalIAConnection',token);else sessionStorage.removeItem('totalIAConnection');sayStatus(token?'Clau desada per a aquesta sessió.':'Clau eliminada.')};
 document.querySelectorAll('.tool').forEach(b=>{b.onclick=()=>{switch(b.dataset.name){case 'Fotos':$('#photo').click();break;case 'Documents':$('#document').click();break;case 'Veu':voice();break;case 'Internet':web=!web;b.setAttribute('aria-pressed',String(web));sayStatus(web?'Cerca web activada per a la pròxima pregunta.':'Cerca web desactivada.');input.focus();break}};if(b.dataset.name==='Veu')b.id='voice'});
